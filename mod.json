@@ -1,11 +1,11 @@
 {
-	"geode": "5.11.2",
+	"geode": "6.1.0",
 	"gd": {
-		"win": "2.2081"
+		"win": "2.2091"
 	},
 	"id": "yourname.firefox-pause",
 	"name": "Firefox Pause",
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"developer": "yourname",
 	"description": "Pauses Firefox media when you pass a chosen percent in a level.",
 	"settings": {
@@ -21,29 +21,38 @@
 			"default": "F8",
 			"category": "gameplay"
 		},
+		"practice-enabled": {
+			"type": "bool",
+			"name": "Enable in practice mode",
+			"description": "If off, Firefox is never paused while you're in practice mode.",
+			"default": true
+		},
 		"percent": {
 			"type": "int",
-			"name": "Pause at percent (current level)",
-			"description": "Percent at which Firefox pauses in the level you're playing. It's remembered separately for each level.",
+			"name": "Pause at percent - from the start (current level)",
+			"description": "Percent at which Firefox pauses when you play this level from the beginning. Remembered separately for each level.",
 			"default": 50,
 			"min": 1,
 			"max": 100,
-			"control": {
-				"slider": true,
-				"input": true
-			}
+			"control": { "slider": true, "input": true }
+		},
+		"startpos-percent": {
+			"type": "int",
+			"name": "Pause at percent - from a Start Pos (current level)",
+			"description": "Percent at which Firefox pauses when you start the level from a Start Pos instead of from the beginning. Remembered separately for each level.",
+			"default": 50,
+			"min": 1,
+			"max": 100,
+			"control": { "slider": true, "input": true }
 		},
 		"default-percent": {
 			"type": "int",
 			"name": "Default percent (new levels)",
-			"description": "Used for levels you haven't set a percent for yet.",
+			"description": "Used for levels you haven't set a percent for yet (both normal and Start Pos).",
 			"default": 50,
 			"min": 1,
 			"max": 100,
-			"control": {
-				"slider": true,
-				"input": true
-			}
+			"control": { "slider": true, "input": true }
 		},
 		"resume-on-death": {
 			"type": "bool",

@@ -1,10 +1,13 @@
-
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
-#include <Geode/ui/GeodeUI.hpp>
 #include <Geode/loader/GameEvent.hpp>
 #include <Geode/loader/SettingV3.hpp>
+#include <Geode/ui/GeodeUI.hpp>
+
+// Geode's precompiled header already includes windows.h, which pulls in the
+// old winsock.h. Using winsock2.h on top of that causes redefinition errors,
+// so stick to the winsock 1.1 API (socket/sendto/WSAStartup all exist there).
 #include <winsock.h>
 
 using namespace geode::prelude;
@@ -34,7 +37,7 @@ static void sendCommand(char const* cmd) {
 	closesocket(sock);
 }
 
-// Flip the "enabled" setting (used by the keybind and the pause-menu button)
+// Flip the "enabled" setting (used by the keybind)
 static void toggleFirefoxPause() {
 	auto mod = Mod::get();
 	bool nowEnabled = !mod->getSettingValue<bool>("enabled");
@@ -61,25 +64,32 @@ static std::string levelKeyFor(GJGameLevel* level) {
 	return fmt::format("local-{}", std::string(level->m_levelName));
 }
 
-// Last value we wrote into the "percent" setting ourselves (so we don't
-// mistake our own change for the user editing it).
+// Last values we wrote into the settings ourselves (so we don't mistake our
+// own change for the user editing them).
 static int64_t s_lastApplied = -1;
+static int64_t s_lastAppliedStartPos = -1;
 
-// Load this level's saved percent (or the default) into the "percent" setting.
-static void applyPercentForLevel(GJGameLevel* level) {
+// Load this level's saved value (or the default) into one setting.
+static void applyOne(GJGameLevel* level, char const* setting, char const* savedPrefix, int64_t& lastApplied) {
 	auto mod = Mod::get();
 	int64_t value = mod->getSettingValue<int64_t>("default-percent");
 
 	auto key = levelKeyFor(level);
 	if (!key.empty()) {
-		int64_t saved = mod->getSavedValue<int64_t>("level-percent-" + key, -1);
+		int64_t saved = mod->getSavedValue<int64_t>(std::string(savedPrefix) + key, -1);
 		if (saved >= 1 && saved <= 100) value = saved;
 	}
 
-	s_lastApplied = value;
-	if (mod->getSettingValue<int64_t>("percent") != value) {
-		mod->setSettingValue<int64_t>("percent", value);
+	lastApplied = value;
+	if (mod->getSettingValue<int64_t>(setting) != value) {
+		mod->setSettingValue<int64_t>(setting, value);
 	}
+}
+
+// Load this level's saved percents (normal + start pos) into the settings.
+static void applyPercentForLevel(GJGameLevel* level) {
+	applyOne(level, "percent", "level-percent-", s_lastApplied);
+	applyOne(level, "startpos-percent", "level-startpos-percent-", s_lastAppliedStartPos);
 }
 
 class $modify(FirefoxPausePlayLayer, PlayLayer) {
@@ -112,7 +122,12 @@ class $modify(FirefoxPausePlayLayer, PlayLayer) {
 		if (m_fields->m_sentPause) return;
 		if (m_player1 && m_player1->m_isDead) return;
 
-		int threshold = static_cast<int>(mod->getSettingValue<int64_t>("percent"));
+		// optionally do nothing in practice mode
+		if (m_isPracticeMode && !mod->getSettingValue<bool>("practice-enabled")) return;
+
+		// separate percent when the level was started from a Start Pos
+		char const* thresholdSetting = m_startPosObject ? "startpos-percent" : "percent";
+		int threshold = static_cast<int>(mod->getSettingValue<int64_t>(thresholdSetting));
 		if (this->getCurrentPercent() >= static_cast<float>(threshold)) {
 			m_fields->m_sentPause = true;
 			sendCommand("pause");
@@ -142,7 +157,7 @@ $on_game(Loaded) {
 	});
 }
 
-// Save the percent per level whenever it's changed while inside a level
+// Save the percents per level whenever they're changed while inside a level
 $on_mod(Loaded) {
 	listenForSettingChanges<int64_t>("percent", [](int64_t value) {
 		if (value == s_lastApplied) return;   // our own change
@@ -152,6 +167,16 @@ $on_mod(Loaded) {
 		if (key.empty()) return;
 		Mod::get()->setSavedValue<int64_t>("level-percent-" + key, value);
 		s_lastApplied = value;
+	});
+
+	listenForSettingChanges<int64_t>("startpos-percent", [](int64_t value) {
+		if (value == s_lastAppliedStartPos) return;   // our own change
+		auto pl = PlayLayer::get();
+		if (!pl || !pl->m_level) return;              // not in a level
+		auto key = levelKeyFor(pl->m_level);
+		if (key.empty()) return;
+		Mod::get()->setSavedValue<int64_t>("level-startpos-percent-" + key, value);
+		s_lastAppliedStartPos = value;
 	});
 
 	// If the default changes while in a level that has no saved percent, follow it

@@ -13,11 +13,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Use LLVM 19 (fmt 11.0.2 does not compile with Clang 20)
+      - name: Use LLVM 19
         shell: pwsh
         run: |
           choco install llvm --version=19.1.7 --allow-downgrade --force -y
           & "C:\Program Files\LLVM\bin\clang++.exe" --version
+
+      # The build fails if mod.json's "geode" version doesn't match the SDK being
+      # built against, so copy the current SDK version into mod.json first.
+      - name: Match mod.json to the Geode SDK version
+        shell: pwsh
+        run: |
+          try {
+            $v = (Invoke-RestMethod "https://raw.githubusercontent.com/geode-sdk/geode/main/VERSION").ToString().Trim()
+            if ($v -match '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') {
+              $t = Get-Content mod.json -Raw
+              $t = $t -replace '"geode":\s*"[^"]*"', ('"geode": "' + $v + '"')
+              Set-Content mod.json $t -NoNewline
+              Write-Host "mod.json geode version set to $v"
+            } else {
+              Write-Host "Unexpected VERSION content '$v' - leaving mod.json alone"
+            }
+          } catch {
+            Write-Host "Could not fetch the Geode VERSION - leaving mod.json alone"
+          }
 
       - name: Build the mod
         uses: geode-sdk/build-geode-mod@main
